@@ -1,0 +1,467 @@
+@import "tailwindcss";
+@import "lenis/dist/lenis.css";
+
+@theme {
+  /* Color — Plasma. Dark-first, one accent. Resist adding a second.
+     Electric violet on ink; surfaces a hair warmer than the page. */
+  --color-bg:            #0b080c;   /* page — near-black ink */
+  --color-surface:       #16131f;   /* cards, panel body */
+  --color-line:          #221d2c;   /* 1px borders — the main structural device */
+  --color-line-strong:   #322a40;   /* brighter 1px — avatars, inputs */
+  --color-text:          #eae5ec;
+  --color-muted:         #8d8792;   /* body copy — 5.6:1 on bg */
+  --color-faint:         #807889;   /* placeholders, social handles — 4.66:1 on bg */
+  --color-accent:        #c2a4ff;   /* links, focus ring, CTA only */
+  --color-accent-strong: #d6c1ff;   /* hover on accent surfaces */
+  --color-hero-title:    #c481ff;   /* the flipping role line, hero only */
+  --color-online:        #5ec27a;   /* the assistant's "here" status dot */
+  --color-star:          #cfc4b4;   /* starfield dots only */
+
+  /* Type — one face, two roles. Geist ships a full weight axis, so the display
+     and text stacks are the same family at different weights. */
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-sans:    "Geist", system-ui, sans-serif;
+
+  /* Fluid scale — clamp() so no per-breakpoint font sizes are ever needed */
+  --text-hero: clamp(2.75rem, 9vw, 8rem);
+  --text-h2:   clamp(2rem, 5vw, 4rem);
+  --text-h3:   clamp(1.25rem, 2vw, 1.75rem);
+  --text-body: clamp(1rem, 1.1vw, 1.125rem);
+
+  /* Rhythm — section padding is the same everywhere */
+  --space-section: clamp(6rem, 12vw, 12rem);
+  --radius:   0.75rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Max width 1280px, gutter clamp(1.25rem, 5vw, 6rem). Every section uses this. */
+@utility container-page {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 6rem);
+}
+
+@utility section-y {
+  padding-block: var(--space-section);
+}
+
+@layer base {
+  /* Written every frame by three/characterStage.ts. The defaults here are the
+     no-canvas end state: hero fully visible, About fully revealed, character
+     parked. A failed GLB removes the properties and lands back on exactly this,
+     so nothing can ever be left stuck at opacity 0. */
+  :root {
+    --heroFade: 0;
+    --aboutIn: 1;
+    --charExit: 0;
+    --charShift: 0;
+    --rimOn: 0;
+    --rimColor: #f59bf8;
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.6;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-bg);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Scroll reveal — hooks/useReveal.ts adds .is-revealed once, on first entry.
+ *
+ * The whole hidden state lives inside the no-preference query, so a
+ * reduced-motion user never has an invisible element to begin with: no
+ * transform, no wait on an observer, no risk of content stuck at opacity 0.
+ *
+ * Stagger siblings with Tailwind's arbitrary property: `[--i:1]`, `[--i:2]`.
+ * ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    opacity: 0;
+    transform: translateY(1.5rem);
+    transition:
+      opacity 0.7s var(--ease-out) calc(var(--i, 0) * 90ms),
+      transform 0.7s var(--ease-out) calc(var(--i, 0) * 90ms);
+  }
+
+  [data-reveal].is-revealed {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Hero entrance and the flipping role line.
+ *
+ * Every animated element in the hero carries [data-hero-anim] and its own
+ * inline `animation` shorthand — the sequence is authored where the markup is.
+ * Play state is inline too (see Hero.tsx); this block only owns the keyframes
+ * and the reduced-motion end state.
+ *
+ * `both` fill on heroIn keeps the finished frame — without it every element
+ * would snap back to opacity 0 the moment the animation ended.
+ * ------------------------------------------------------------------------ */
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(80px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes titleA {
+  0%, 40%  { transform: translateY(0); }
+  48%, 92% { transform: translateY(-110%); }
+  100%     { transform: translateY(0); }
+}
+
+@keyframes titleB {
+  0%, 40%  { transform: translateY(110%); }
+  48%, 92% { transform: translateY(0); }
+  100%     { transform: translateY(110%); }
+}
+
+/* The character's rim light, sampled from its own textures by the render loop.
+   Purely decorative and behind the canvas — it is the one blurred blob the
+   design allows (CLAUDE.md §3). */
+.hero-rim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background-color: var(--rimColor, #f59bf8);
+  box-shadow: inset 66px 35px 85px 0 rgb(85 0 255 / 0.55);
+  filter: blur(60px);
+  animation: rimSpin 26s linear infinite;
+  opacity: calc(var(--rimOn, 0) * 0.55 * (1 - var(--aboutIn, 1)));
+}
+
+@keyframes rimSpin {
+  from { transform: translate(-50%, 30%) scale(1.3) rotate(0deg); }
+  to   { transform: translate(-50%, 30%) scale(1.3) rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Static framed pose: the entrance is skipped, not replayed slower. The
+     second role line would sit on top of the first without its flip, so it is
+     removed outright rather than left overlapping. */
+  [data-hero-anim] {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  [data-title="b"] {
+    display: none;
+  }
+
+  .hero-rim {
+    animation: none;
+    transform: translate(-50%, 30%) scale(1.3);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Hero / About breakpoints — the one thing the utility classes above cannot
+ * express, because the two copy blocks change *anchor edge* below 1025px:
+ * the intro moves to the top-left corner and the role block becomes a centred
+ * caption pinned to the bottom of the viewport, scrimmed so it stays legible.
+ *
+ * 1024px matches the canvas gate in Hero.tsx — below it there is no character.
+ * ------------------------------------------------------------------------ */
+@media only screen and (max-width: 1024px) {
+  [data-hero-intro] {
+    top: 16%;
+    right: auto;
+    left: 0;
+    transform: none;
+  }
+  [data-hero-intro] h1 {
+    font-size: 40px;
+    line-height: 38px;
+  }
+  [data-hero-intro] h2 {
+    font-size: 22px;
+  }
+
+  [data-hero-info] {
+    z-index: 20;
+    top: auto;
+    right: 50%;
+    bottom: 60px;
+    left: auto;
+    padding: 8px 18px 4px;
+    text-align: center;
+    transform: translateX(50%);
+    background-image: linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--color-bg) 94%, transparent) 45%,
+      transparent
+    );
+  }
+  [data-hero-info] h3 {
+    font-size: 22px;
+  }
+  [data-hero-info] [data-sub] {
+    font-size: 14px;
+    letter-spacing: 3px;
+  }
+
+  [data-title-row] {
+    display: flex;
+    height: 48px;
+    justify-content: center;
+  }
+  [data-title-line] {
+    font-size: 42px;
+    line-height: 48px;
+    text-align: center;
+  }
+
+  [data-about-copy] {
+    width: 86%;
+  }
+  [data-about-copy] p {
+    font-size: 26px;
+    line-height: 32px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Nav background — transparent over the hero, solid past one viewport.
+ *
+ * Native scroll-driven animation, so there is no scroll listener and no React
+ * state behind a fixed element. Without `animation-timeline` support the nav
+ * stays transparent, which is legible regardless: every section sits on
+ * --color-bg, so nothing light ever passes under it.
+ * ------------------------------------------------------------------------ */
+.nav-bar {
+  border-bottom: 1px solid transparent;
+  animation: nav-solid linear both;
+  animation-timeline: scroll(root block);
+  animation-range: 70vh 100vh;
+}
+
+@keyframes nav-solid {
+  to {
+    background-color: var(--color-bg);
+    border-bottom-color: var(--color-line);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Starfield — three tiled star layers drifting at different rates.
+ *
+ * Driven by a native CSS scroll-driven animation, not JS: no scroll listener,
+ * no GSAP timeline, no per-frame main-thread work. Lenis scrolls the real
+ * document, so `scroll(root block)` tracks it for free once Phase 2 lands.
+ *
+ * Layers are inset -100vh top and bottom so the tiled background still covers
+ * the viewport at the full -80vh translate. Tiles repeat, so seams never show.
+ *
+ * No `animation-timeline` support (Firefox today) → stars render static.
+ * Reduced motion → stars render static. Both are acceptable end states.
+ * ------------------------------------------------------------------------ */
+.starfield {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  /* viewport-fixed vignette: stars thin out toward the bottom of every screen,
+     so copy in the lower half always reads against near-flat background */
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+.star-layer {
+  position: absolute;
+  inset: -100vh 0;
+  background-repeat: repeat;
+  will-change: transform;
+  animation: star-drift linear both;
+  animation-timeline: scroll(root block);
+}
+
+/* far — dense, dim, barely moves */
+.star-layer--far {
+  --drift: -25vh;
+  background-size: 180px 180px;
+  opacity: 0.35;
+  background-image:
+    radial-gradient(circle at 24px 38px,   var(--color-star) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 96px 12px,   var(--color-star) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 148px 88px,  var(--color-star) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 62px 132px,  var(--color-star) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 168px 156px, var(--color-star) 0 1px, transparent 1.5px);
+}
+
+/* mid */
+.star-layer--mid {
+  --drift: -50vh;
+  background-size: 320px 320px;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(circle at 40px 70px,   var(--color-star) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 210px 30px,  var(--color-star) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 130px 190px, var(--color-star) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 288px 246px, var(--color-star) 0 1.2px, transparent 1.8px);
+}
+
+/* near — sparse, bright, moves most */
+.star-layer--near {
+  --drift: -80vh;
+  background-size: 520px 520px;
+  opacity: 0.8;
+  background-image:
+    radial-gradient(circle at 80px 140px,  var(--color-star) 0 1.6px, transparent 2.4px),
+    radial-gradient(circle at 380px 60px,  var(--color-star) 0 1.6px, transparent 2.4px),
+    radial-gradient(circle at 250px 430px, var(--color-star) 0 1.6px, transparent 2.4px);
+}
+
+@keyframes star-drift {
+  to { transform: translate3d(0, var(--drift), 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-layer { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+ * Stack entrance — rides the shared [data-reveal] observer rather than a
+ * `view()` timeline, which Firefox still doesn't implement: on that engine the
+ * whole grid used to land with no stagger at all.
+ *
+ * Both rules below sit after the [data-reveal] block on purpose. They match at
+ * equal specificity, so source order is what lets them win.
+ * ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  /* 90ms per step reads fine for a handful of paragraphs, but a 10-tile row
+     would still be arriving most of a second in. Tighten to a ripple. */
+  .stack-item {
+    transition-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  /* Draws instead of rising — needs to beat the shared translateY on both
+     halves of the transition, hidden and revealed. */
+  .stack-rule {
+    transform: scaleX(0);
+  }
+
+  .stack-rule.is-revealed {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Stack ambient — the plates breathe so the grid still reads alive at rest.
+ * One shared loop, phase-shifted per item by `--i`, so a row ripples instead
+ * of pulsing in unison.
+ *
+ * Property split is load-bearing: the loop owns `transform` and `box-shadow`,
+ * hover owns `translate` and `scale` (Tailwind v4 emits those as individual
+ * properties). Individual transforms compose with `transform`, so the hover
+ * lift lands on top of the drift instead of being swallowed by the running
+ * animation. Pausing on hover would fight the lift — it doesn't.
+ * ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  .stack-plate {
+    animation: stack-breathe 6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.7s);
+  }
+
+  .stack-plate img {
+    animation: stack-icon-drift 6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.7s - 0.4s);
+  }
+}
+
+@keyframes stack-breathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+    box-shadow: 0 0 22px -6px color-mix(in oklab, var(--color-accent) 45%, transparent);
+  }
+}
+
+/* Counter-drifts the icon against its plate — a few tenths of a pixel of lag
+   is what stops the tile reading as one rigid block sliding up and down. */
+@keyframes stack-icon-drift {
+  0%, 100% { transform: translate3d(0, 0.5px, 0); }
+  50%      { transform: translate3d(0, -1.5px, 0); }
+}
+
+/* ---------------------------------------------------------------------------
+ * Chat assistant — launcher pulse and the "typing" dots.
+ *
+ * The launcher's expanding ring reads as a heartbeat inviting a click; the
+ * three dots blink in sequence while a reply is in flight. Both stop dead
+ * under reduced-motion — a pulsing beacon is exactly what that setting is for.
+ * ------------------------------------------------------------------------ */
+@keyframes bot-ring {
+  0%   { transform: scale(1);   opacity: 0.55; }
+  70%  { transform: scale(1.7); opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.bot-ring {
+  animation: bot-ring 2.6s var(--ease-out) infinite;
+}
+
+@keyframes bot-blink {
+  0%, 80%, 100% { opacity: 0.28; transform: translateY(0); }
+  40%           { opacity: 1;    transform: translateY(-2px); }
+}
+
+.bot-dot {
+  animation: bot-blink 1.2s ease-in-out infinite;
+}
+.bot-dot:nth-child(2) { animation-delay: 0.2s; }
+.bot-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-ring,
+  .bot-dot {
+    animation: none;
+  }
+}
